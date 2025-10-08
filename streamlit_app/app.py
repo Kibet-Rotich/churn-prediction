@@ -1,42 +1,101 @@
 import streamlit as st
 import pandas as pd
-import joblib
-import requests
+from utils import predict_single, predict_batch
 
-st.set_page_config(page_title="Retention Intelligence — Churn Insights", layout="wide")
+st.set_page_config(
+    page_title="Customer Churn Prediction Dashboard",
+    page_icon="📊",
+    layout="wide"
+)
 
-st.sidebar.header("Demo Controls")
-demo_mode = st.sidebar.selectbox("Mode", ["Overview", "Customer Lookup", "Retention Recs"])
+st.title("📊 Customer Churn Prediction Dashboard")
+st.markdown("Predict customer churn risk, view recommendations, or upload a file for batch predictions.")
 
-st.title("🚀 Retention Intelligence — Who to Save & How")
+tabs = st.tabs(["Single Prediction", "Batch Prediction"])
 
-@st.cache_data
-def load_data():
-    return pd.read_csv("../data/processed/clean_telco.csv")  # prepare in preprocessing
+# --- SINGLE CUSTOMER TAB ---
+with tabs[0]:
+    st.subheader("🔍 Predict for One Customer")
 
-df = load_data()
+    with st.form("single_form"):
+        gender = st.selectbox("Gender", ["Male", "Female"])
+        SeniorCitizen = st.selectbox("Senior Citizen", [0, 1])
+        Partner = st.selectbox("Partner", ["Yes", "No"])
+        Dependents = st.selectbox("Dependents", ["Yes", "No"])
+        tenure = st.number_input("Tenure (months)", 0, 100, 12)
+        PhoneService = st.selectbox("Phone Service", ["Yes", "No"])
+        MultipleLines = st.selectbox("Multiple Lines", ["Yes", "No", "No phone service"])
+        InternetService = st.selectbox("Internet Service", ["DSL", "Fiber optic", "No"])
+        OnlineSecurity = st.selectbox("Online Security", ["Yes", "No", "No internet service"])
+        OnlineBackup = st.selectbox("Online Backup", ["Yes", "No", "No internet service"])
+        DeviceProtection = st.selectbox("Device Protection", ["Yes", "No", "No internet service"])
+        TechSupport = st.selectbox("Tech Support", ["Yes", "No", "No internet service"])
+        StreamingTV = st.selectbox("Streaming TV", ["Yes", "No", "No internet service"])
+        StreamingMovies = st.selectbox("Streaming Movies", ["Yes", "No", "No internet service"])
+        Contract = st.selectbox("Contract", ["Month-to-month", "One year", "Two year"])
+        PaperlessBilling = st.selectbox("Paperless Billing", ["Yes", "No"])
+        PaymentMethod = st.selectbox("Payment Method", ["Electronic check", "Mailed check", "Bank transfer (automatic)", "Credit card (automatic)"])
+        MonthlyCharges = st.number_input("Monthly Charges", 0.0, 200.0, 70.0)
+        TotalCharges = st.number_input("Total Charges", 0.0, 10000.0, 500.0)
 
-if demo_mode == "Overview":
-    st.subheader("Churn Overview")
-    st.metric("Overall churn rate", f"{df['Churn'].map({'Yes':1,'No':0}).mean()*100:.2f}%")
-    st.plotly_chart(...)  # add charts: churn by contract, tenure, monthly charges
+        submitted = st.form_submit_button("Predict")
 
-if demo_mode == "Customer Lookup":
-    cust_id = st.text_input("Customer ID")
-    if st.button("Lookup"):
-        customer = df[df['customerID']==cust_id]
-        if customer.empty:
-            st.warning("Customer not found.")
+        if submitted:
+            input_data = {
+                "gender": gender,
+                "SeniorCitizen": SeniorCitizen,
+                "Partner": Partner,
+                "Dependents": Dependents,
+                "tenure": tenure,
+                "PhoneService": PhoneService,
+                "MultipleLines": MultipleLines,
+                "InternetService": InternetService,
+                "OnlineSecurity": OnlineSecurity,
+                "OnlineBackup": OnlineBackup,
+                "DeviceProtection": DeviceProtection,
+                "TechSupport": TechSupport,
+                "StreamingTV": StreamingTV,
+                "StreamingMovies": StreamingMovies,
+                "Contract": Contract,
+                "PaperlessBilling": PaperlessBilling,
+                "PaymentMethod": PaymentMethod,
+                "MonthlyCharges": MonthlyCharges,
+                "TotalCharges": TotalCharges
+            }
+
+            result = predict_single(input_data)
+
+            st.success(f"Prediction complete!")
+            st.metric("Churn Probability", f"{result['churn_probability']*100:.1f}%")
+            st.metric("Churn Risk", result['churn_risk'])
+            st.info(result['recommendation']['suggested_action'])
+
+# --- BATCH TAB ---
+with tabs[1]:
+    st.subheader("📁 Upload a File for Batch Predictions")
+
+    uploaded_file = st.file_uploader("Upload a CSV or Excel file", type=["csv", "xlsx"])
+
+    if uploaded_file is not None:
+        if uploaded_file.name.endswith(".csv"):
+            df = pd.read_csv(uploaded_file)
         else:
-            st.write(customer.T)
-            # call API
-            payload = customer.iloc[0].to_dict()
-            resp = requests.post("https://<your-deploy-url>/predict", json=payload).json()
-            st.metric("Predicted churn probability", f"{resp['churn_probability']:.2f}")
-            st.write("Risk:", resp['risk_level'])
+            df = pd.read_excel(uploaded_file)
 
-if demo_mode == "Retention Recs":
-    st.subheader("Actionable Retention Recommendations")
-    st.write("Easily filter high-risk customers and export lists for campaign workflows.")
-    # show rules & examples
-    st.dataframe(df.sample(10))
+        st.write("### Preview")
+        st.dataframe(df.head())
+
+        if st.button("Run Batch Prediction"):
+            with st.spinner("Predicting..."):
+                output_df = predict_batch(df)
+            st.success("Prediction complete!")
+            st.dataframe(output_df.head())
+
+            # Download results
+            csv = output_df.to_csv(index=False).encode('utf-8')
+            st.download_button(
+                label="⬇️ Download Predictions",
+                data=csv,
+                file_name="churn_predictions.csv",
+                mime="text/csv"
+            )
