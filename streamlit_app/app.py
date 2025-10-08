@@ -1,6 +1,7 @@
 import streamlit as st
 import pandas as pd
 from utils import predict_single, predict_batch
+from shap_utils import explain_customer
 
 st.set_page_config(
     page_title="Customer Churn Prediction Dashboard",
@@ -11,7 +12,7 @@ st.set_page_config(
 st.title("📊 Customer Churn Prediction Dashboard")
 st.markdown("Predict customer churn risk, view recommendations, or upload a file for batch predictions.")
 
-tabs = st.tabs(["Single Prediction", "Batch Prediction"])
+tabs = st.tabs(["Single Prediction", "Batch Prediction", "Explain Prediction"])
 
 # --- SINGLE CUSTOMER TAB ---
 with tabs[0]:
@@ -99,3 +100,22 @@ with tabs[1]:
                 file_name="churn_predictions.csv",
                 mime="text/csv"
             )
+# --- EXPLAINABILITY TAB ---
+with tabs[2]:
+    st.subheader("🧠 Explain a Customer Prediction")
+
+    st.markdown("Select a customer record to understand why the model predicted their churn risk.")
+
+    uploaded_file = st.file_uploader("Upload the same CSV you predicted earlier:", type=["csv"])
+
+    if uploaded_file:
+        df = pd.read_csv(uploaded_file)
+        selected_index = st.number_input("Select Customer Index", min_value=0, max_value=len(df)-1, step=1)
+        customer_df = df.iloc[[selected_index]]
+
+        st.write("### Selected Customer")
+        st.dataframe(customer_df)
+
+        if st.button("Explain Prediction"):
+            with st.spinner("Generating SHAP explanation..."):
+                explain_customer(customer_df)
